@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <script>
+    var urlParams = new URLSearchParams(window.location.search);
+    var currentHost = window.location.hostname.toLowerCase();
+    var currentPath = (window.location.pathname || '').toLowerCase();
+    var currentRef = (document.referrer || '').toLowerCase();
+
+    var isInIframe = (function () {
+      try {
+        return window.self !== window.top;
+      } catch (e) {
+        return true;
+      }
+    })();
+
+    var isYandexEnvironment =
+      currentHost.includes('yandex') ||
+      currentHost.includes('playhop') ||
+      currentHost.includes('yango') ||
+      currentRef.includes('yandex') ||
+      currentRef.includes('playhop') ||
+      urlParams.get('yandex') === 'true';
+
+    var isPikabuEnvironment =
+      !isYandexEnvironment && (
+        currentHost.includes('pikabu') ||
+        currentRef.includes('pikabu') ||
+        currentPath.includes('pikabu') ||
+        urlParams.get('pikabu') === 'true'
+      );
+
+    var isVkEnvironment =
+      !isYandexEnvironment && !isPikabuEnvironment && (
+        currentHost.includes('vk.com') ||
+        currentHost.includes('vk.ru') ||
+        currentHost.includes('ok.ru') ||
+        currentHost.includes('vk-apps.com') ||
+        currentRef.includes('vk.com') ||
+        currentRef.includes('vk.ru') ||
+        currentRef.includes('ok.ru') ||
+        currentPath.includes('blockprint-vk') ||
+        urlParams.has('vk_app_id') ||
+        urlParams.has('vk_platform') ||
+        urlParams.get('vk_client') === 'ok' ||
+        urlParams.get('vk') === 'true'
+      );
+
+    var isStandaloneWeb =
+      !isYandexEnvironment && !isPikabuEnvironment && !isVkEnvironment && (
+        currentHost.includes('ungrounded.net') ||
+        currentHost.includes('newgrounds.com') ||
+        currentHost.includes('itch.zone') ||
+        currentHost.includes('itch.io') ||
+        currentRef.includes('newgrounds.com') ||
+        currentRef.includes('itch.io') ||
+        currentPath.includes('blockprint') ||
+        urlParams.get('standalone') === 'true'
+      );
+
+    if (isYandexEnvironment) {
+      document.write('<script src="/sdk.js" onerror="this.onerror=null;this.src=\'https://yandex.ru/games/sdk/v2\';"><\/script>');
+    } else if (isPikabuEnvironment && isInIframe) {
+      document.write('<script src="https://games.pikabu.ru/sdk/sdk.js"><\/script>');
+    } else if (isVkEnvironment) {
+      document.write('<script src="vk_bridge.min.js" onerror="this.onerror=null;this.src=\'https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge@2/dist/browser.min.js\';"><\/script>');
+    }
+  </script>
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Tactical Block Puzzle">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="BLXCKZ">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>BLXCKZ</title>
+  <script>
+    if (isPikabuEnvironment || isVkEnvironment) {
+      document.title = 'БлокСхема';
+    } else if (isStandaloneWeb) {
+      document.title = 'Blockprint';
+    }
+  </script>
+  <link rel="manifest" href="manifest.json">
+
+  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+
+  <style id="splash-screen-style">
+    html,
+    body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      overflow: hidden;
+      background-color: #121212;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      overscroll-behavior: none;
+    }
+
+    * {
+      touch-action: none !important;
+      overscroll-behavior: none !important;
+      -webkit-touch-callout: none !important;
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      -ms-user-select: none !important;
+      user-select: none !important;
+      -webkit-user-drag: none !important;
+    }
+
+    #splash {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #121212;
+      pointer-events: none;
+      transition: opacity 0.35s ease-out;
+      opacity: 1;
+    }
+
+    .center {
+      display: block;
+      margin: 0;
+      max-width: 45vw;
+      max-height: 45vh;
+      object-fit: contain;
+      transform-origin: center center;
+      animation: splashPulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes splashPulse {
+
+      0%,
+      100% {
+        transform: scale(0.96);
+        opacity: 0.7;
+      }
+
+      50% {
+        transform: scale(1.04);
+        opacity: 1;
+      }
+    }
+
+    .contain {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  </style>
+  <script id="splash-screen-script">
+    var isFlutterFirstFrameRendered = false;
+
+    function removeSplashFromWeb() {
+      var splash = document.getElementById("splash");
+      var branding = document.getElementById("splash-branding");
+
+      if (splash) {
+        splash.style.opacity = "0";
+        setTimeout(function () {
+          splash.remove();
+          branding?.remove();
+        }, 350);
+      } else {
+        branding?.remove();
+      }
+
+      document.body.style.background = "transparent";
+      isFlutterFirstFrameRendered = true;
+    }
+
+    window.addEventListener('flutter-first-frame', removeSplashFromWeb);
+  </script>
+</head>
+
+<body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
+  <div id="splash">
+    <img class="center" aria-hidden="true" src="splash/img/dark-1x.png" alt="">
+  </div>
+
+  <script src="flutter_bootstrap.js" async=""></script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (registrations) {
+        for (var i = 0; i < registrations.length; i++) {
+          registrations[i].unregister();
+        }
+      });
+    }
+
+    window.addEventListener('keydown', function (e) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) > -1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    window.addEventListener('wheel', function (e) {
+      e.preventDefault();
+    }, { passive: false });
+
+    var globalYsdk = null;
+    var isGraSent = false;
+    var wantYandexGra = false;
+    var isYandexGameplayRunning = false;
+    var wantYandexGameplay = false;
+    var isYandexApiPaused = false;
+
+    // === PIKABU GAMES SDK ===
+    var globalPkbSdk = null;
+    var pikabuRawInitPromise = null;
+    var isPikabuGameStartedSent = false;
+    var wantPikabuGameStarted = false;
+    var latestAuthorizedPikabuUser = null;
+
+    // === VK / OK BRIDGE ===
+    var vkClientType = (
+      (urlParams.get('vk_client') || '').toLowerCase() === 'ok' ||
+      (urlParams.get('vk_platform') || '').toLowerCase().includes('_ok') ||
+      currentHost.includes('ok.ru') ||
+      currentRef.includes('ok.ru')
+    ) ? 'ok' : 'vk';
+    var vkStorageKey = vkClientType === 'ok' ? 'blxckz_profile_ok' : 'blxckz_profile_vk';
+    var vkRawInitPromise = null;
+    var isVkBridgeReady = false;
+    var isVkSubscriberAttached = false;
+    var isVkViewHidden = false;
+    var vkCachedUser = {
+      id: vkClientType === 'ok'
+        ? (urlParams.get('vk_ok_user_id') || urlParams.get('vk_user_id') || '')
+        : (urlParams.get('vk_user_id') || ''),
+      name: '',
+      client: vkClientType
+    };
+
+    var isAdShowing = false;
+    var isPlatformMuted = false;
+    var isPlatformPaused = false;
+    var wasBackgrounded = false;
+
+    function notifyFlutterPauseState(shouldPause) {
+      try {
+        window.dispatchEvent(new Event(shouldPause ? 'app_lifecycle_pause' : 'app_lifecycle_resume'));
+      } catch (e) { }
+    }
+
+    function finishPikabuAdResume() {
+      isAdShowing = false;
+      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden) {
+        isPlatformPaused = false;
+        wasBackgrounded = false;
+        notifyFlutterPauseState(false);
+        if (!isPlatformMuted) {
+          resumeWebAudioAfterAd();
+        }
+        syncYandexGameplayState();
+      }
+    }
+
+    function finishVkAdResume() {
+      isAdShowing = false;
+      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden) {
+        isPlatformPaused = false;
+        wasBackgrounded = false;
+        notifyFlutterPauseState(false);
+        if (!isPlatformMuted) {
+          resumeWebAudioAfterAd();
+        }
+        syncYandexGameplayState();
+      }
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        wasBackgrounded = true;
+        isPlatformPaused = true;
+        stopAllWebAudio();
+        notifyFlutterPauseState(true);
+        syncYandexGameplayState();
+      } else {
+        if (!isYandexApiPaused && !isAdShowing && !isVkViewHidden) {
+          isPlatformPaused = false;
+          notifyFlutterPauseState(false);
+          if (!isPlatformMuted) {
+            resumeWebAudioAfterAd();
+          }
+          syncYandexGameplayState();
+        }
+      }
+    });
+
+    window.addEventListener('pagehide', function () {
+      wasBackgrounded = true;
+      isPlatformPaused = true;
+      stopAllWebAudio();
+      notifyFlutterPauseState(true);
+    });
+
+    window.addEventListener('blur', function () {
+      if (!isYandexEnvironment && !isAdShowing) {
+        wasBackgrounded = true;
+        isPlatformPaused = true;
+        stopAllWebAudio();
+        notifyFlutterPauseState(true);
+      }
+    });
+
+    window.addEventListener('focus', function () {
+      if (!isYandexApiPaused && !isAdShowing && !document.hidden && !isVkViewHidden) {
+        if (isPlatformPaused) {
+          isPlatformPaused = false;
+          notifyFlutterPauseState(false);
+          if (!isPlatformMuted) {
+            resumeWebAudioAfterAd();
+          }
+          syncYandexGameplayState();
+        }
+      }
+    });
+
+    window.addEventListener('pointerdown', function () {
+      if (isYandexApiPaused || isVkViewHidden) return;
+      if (isPlatformPaused && !isAdShowing) {
+        isPlatformPaused = false;
+        notifyFlutterPauseState(false);
+        if (!isPlatformMuted) {
+          resumeWebAudioAfterAd();
+        }
+        syncYandexGameplayState();
+      }
+    }, true);
+
+    // === VK / OK BRIDGE FUNCTIONS ===
+    function preloadVkAds() {
+      if (!isVkBridgeReady || typeof vkBridge === 'undefined') return;
+      try {
+        vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward', use_waterfall: true })
+          .then(function (data) {
+            console.log('=== VK preload reward ===', Boolean(data && data.result));
+          })
+          .catch(function () { });
+        vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' })
+          .then(function (data) {
+            console.log('=== VK preload interstitial ===', Boolean(data && data.result));
+          })
+          .catch(function () { });
+      } catch (e) { }
+    }
+
+    function ensureVkInitialized() {
+      if (!isVkEnvironment) return Promise.resolve(false);
+      if (isVkBridgeReady) return Promise.resolve(true);
+      if (typeof vkBridge === 'undefined') {
+        console.warn('vkBridge не найден на странице');
+        return Promise.resolve(false);
+      }
+
+      var isInsideVkHost =
+        isInIframe ||
+        urlParams.has('vk_app_id') ||
+        urlParams.has('vk_user_id') ||
+        urlParams.has('vk_platform') ||
+        (typeof vkBridge.isWebView === 'function' && vkBridge.isWebView());
+
+      if (!isInsideVkHost) {
+        console.log('=== VK BRIDGE ПРОПУЩЕН: прямой запуск вне ВК/ОК ===');
+        return Promise.resolve(false);
+      }
+
+      if (!isVkSubscriberAttached && typeof vkBridge.subscribe === 'function') {
+        isVkSubscriberAttached = true;
+        vkBridge.subscribe(function (e) {
+          if (!e || !e.detail || !e.detail.type) return;
+          if (e.detail.type === 'VKWebAppViewHide') {
+            isVkViewHidden = true;
+            wasBackgrounded = true;
+            isPlatformPaused = true;
+            stopAllWebAudio();
+            notifyFlutterPauseState(true);
+          } else if (e.detail.type === 'VKWebAppViewRestore') {
+            isVkViewHidden = false;
+            if (!isAdShowing && !document.hidden) {
+              isPlatformPaused = false;
+              notifyFlutterPauseState(false);
+              if (!isPlatformMuted) {
+                resumeWebAudioAfterAd();
+              }
+            }
+          }
+        });
+      }
+
+      if (!vkRawInitPromise) {
+        vkRawInitPromise = vkBridge.send('VKWebAppInit', {}).then(function () {
+          isVkBridgeReady = true;
+          console.log('=== VK BRIDGE ЗАГРУЖЕН (' + vkClientType + ') ===');
+          preloadVkAds();
+
+          var userInfoParams = vkClientType === 'ok' ? { use_local: true } : {};
+          var userInfoPromise = vkBridge.send('VKWebAppGetUserInfo', userInfoParams)
+            .then(function (u) {
+              if (u) {
+                if (!vkCachedUser.id && u.id) {
+                  vkCachedUser.id = String(u.id);
+                }
+                if (u.first_name) {
+                  vkCachedUser.name = String(u.first_name).trim();
+                }
+              }
+            })
+            .catch(function (err) {
+              console.warn('VKWebAppGetUserInfo skipped:', err);
+            });
+
+          return Promise.race([
+            userInfoPromise,
+            new Promise(function (resolve) { setTimeout(resolve, 800); })
+          ]).then(function () {
+            return true;
+          });
+        }).catch(function (err) {
+          console.error('Ошибка инициализации VK Bridge:', err);
+          vkRawInitPromise = null;
+          return false;
+        });
+      }
+
+      var timerId = null;
+      var timeoutPromise = new Promise(function (resolve) {
+        timerId = setTimeout(function () {
+          console.warn('VK Bridge не ответил за 2.5с - продолжаем без блокировки запуска');
+          resolve(false);
+        }, 2500);
+      });
+
+      return Promise.race([
+        vkRawInitPromise.then(function (ok) {
+          if (timerId !== null) clearTimeout(timerId);
+          return ok;
+        }),
+        timeoutPromise
+      ]);
+    }
+
+    if (isVkEnvironment && typeof vkBridge !== 'undefined') {
+      ensureVkInitialized();
+    }
+
+    function initVkJs() {
+      return ensureVkInitialized();
+    }
+
+    function getVkClientJs() {
+      return vkClientType;
+    }
+
+    function getVkPlayerJs() {
+      if (!vkCachedUser.id && !vkCachedUser.name) return '';
+      try {
+        return JSON.stringify(vkCachedUser);
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function isVkRewardedAvailableJs() {
+      return Boolean(isVkEnvironment && isVkBridgeReady && typeof vkBridge !== 'undefined');
+    }
+
+    function loadVkDataJs() {
+      return ensureVkInitialized().then(function (ready) {
+        if (!ready || typeof vkBridge === 'undefined') return '';
+        return vkBridge.send('VKWebAppStorageGet', { keys: [vkStorageKey] })
+          .then(function (data) {
+            if (data && Array.isArray(data.keys)) {
+              for (var i = 0; i < data.keys.length; i++) {
+                if (data.keys[i] && data.keys[i].key === vkStorageKey && data.keys[i].value) {
+                  return String(data.keys[i].value);
+                }
+              }
+            }
+            return '';
+          })
+          .catch(function (err) {
+            console.warn('VK storage.get error:', err);
+            return '';
+          });
+      });
+    }
+
+    function saveVkDataJs(jsonStr) {
+      return ensureVkInitialized().then(function (ready) {
+        if (!ready || typeof vkBridge === 'undefined') return false;
+        return vkBridge.send('VKWebAppStorageSet', {
+          key: vkStorageKey,
+          value: String(jsonStr)
+        })
+          .then(function () {
+            return true;
+          })
+          .catch(function (err) {
+            console.warn('VK storage.set error:', err);
+            return false;
+          });
+      });
+    }
+
+    function showVkFullscreenJs(onOpen, onClose) {
+      if (!isVkEnvironment || !isVkBridgeReady || typeof vkBridge === 'undefined') {
+        finishVkAdResume();
+        if (onClose) onClose();
+        return;
+      }
+
+      (async function () {
+        try {
+          var check = await vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' });
+          if (!check || !check.result) {
+            console.log('=== VK interstitial check == false ===');
+            finishVkAdResume();
+            if (onClose) onClose();
+            return;
+          }
+
+          isAdShowing = true;
+          stopAllWebAudio();
+          notifyFlutterPauseState(true);
+          if (onOpen) onOpen();
+
+          var res = await vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' });
+          console.log('=== VK interstitial shown ===', Boolean(res && res.result));
+        } catch (err) {
+          console.warn('VK interstitial error:', err);
+        } finally {
+          finishVkAdResume();
+          if (onClose) onClose();
+        }
+      })();
+    }
+
+    function showVkRewardedJs(onOpen, onRewarded, onClose, onError) {
+      if (!isVkEnvironment || !isVkBridgeReady || typeof vkBridge === 'undefined') {
+        finishVkAdResume();
+        if (onError) onError();
+        return;
+      }
+
+      (async function () {
+        try {
+          var check = await vkBridge.send('VKWebAppCheckNativeAds', {
+            ad_format: 'reward',
+            use_waterfall: true
+          });
+          if (!check || !check.result) {
+            console.log('=== VK reward check == false ===');
+            finishVkAdResume();
+            if (onError) onError();
+            return;
+          }
+
+          isAdShowing = true;
+          stopAllWebAudio();
+          notifyFlutterPauseState(true);
+          if (onOpen) onOpen();
+
+          var res = await vkBridge.send('VKWebAppShowNativeAds', {
+            ad_format: 'reward',
+            use_waterfall: true
+          });
+          finishVkAdResume();
+
+          if (res && res.result === true) {
+            if (onRewarded) onRewarded();
+            if (onClose) onClose();
+          } else {
+            console.log('=== VK reward closed without reward ===');
+            if (onClose) onClose();
+          }
+        } catch (err) {
+          console.warn('VK reward error:', err);
+          finishVkAdResume();
+          var errCode = err && err.error_data ? err.error_data.error_code : 0;
+          if (errCode === 4) {
+            if (onClose) onClose();
+          } else {
+            if (onError) onError();
+          }
+        }
+      })();
+    }
+
+    // === PIKABU SDK FUNCTIONS ===
+    function trySendPikabuGameStarted() {
+      if (!wantPikabuGameStarted || isPikabuGameStartedSent || !globalPkbSdk) return;
+      if (typeof globalPkbSdk.gameStarted === 'function') {
+        try {
+          globalPkbSdk.gameStarted();
+          isPikabuGameStartedSent = true;
+          console.log("=== PIKABU gameStarted() ОТПРАВЛЕН ===");
+        } catch (e) {
+          console.error("Ошибка Pikabu gameStarted():", e);
+        }
+      }
+    }
+
+    function ensurePikabuInitialized() {
+      if (!isPikabuEnvironment) return Promise.resolve(false);
+      if (!isInIframe) {
+        console.log("=== PIKABU SDK ПРОПУЩЕН: прямой запуск вне iframe Пикабу ===");
+        return Promise.resolve(false);
+      }
+      if (globalPkbSdk) return Promise.resolve(true);
+      if (typeof PkbSDK === 'undefined') {
+        console.warn("PkbSDK не найден на странице");
+        return Promise.resolve(false);
+      }
+
+      if (!pikabuRawInitPromise) {
+        pikabuRawInitPromise = PkbSDK.init().then(function (sdk) {
+          if (!sdk) {
+            pikabuRawInitPromise = null;
+            return false;
+          }
+          globalPkbSdk = sdk;
+          console.log("=== PIKABU SDK ЗАГРУЖЕН ===");
+
+          if (typeof sdk.on === 'function') {
+            sdk.on('storageSaveError', function (reason) {
+              console.warn('Pikabu storageSaveError:', reason);
+            });
+          }
+
+          if (typeof sdk.once === 'function') {
+            sdk.once('userAuthorized', function (user) {
+              if (user && typeof user === 'object') {
+                latestAuthorizedPikabuUser = user;
+              }
+              var authName = (globalPkbSdk && globalPkbSdk.player && globalPkbSdk.player.name) || (user && user.name) || '';
+              console.log('=== PIKABU userAuthorized ===', authName);
+              try {
+                window.dispatchEvent(new Event('pikabu_user_authorized'));
+              } catch (e) { }
+            });
+          }
+
+          trySendPikabuGameStarted();
+          return true;
+        }).catch(function (err) {
+          console.error("Ошибка инициализации Pikabu SDK:", err);
+          pikabuRawInitPromise = null;
+          return false;
+        });
+      }
+
+      var timerId = null;
+      var timeoutPromise = new Promise(function (resolve) {
+        timerId = setTimeout(function () {
+          console.warn("Pikabu SDK не ответил за 2.5с - продолжаем без блокировки запуска (ждем в фоне)");
+          resolve(false);
+        }, 2500);
+      });
+
+      return Promise.race([
+        pikabuRawInitPromise.then(function (ok) {
+          if (timerId !== null) clearTimeout(timerId);
+          return ok;
+        }),
+        timeoutPromise
+      ]);
+    }
+
+    if (isPikabuEnvironment && isInIframe && typeof PkbSDK !== 'undefined') {
+      ensurePikabuInitialized();
+    }
+
+    function initPikabuJs() {
+      return ensurePikabuInitialized();
+    }
+
+    function sendPikabuGameStartedJs() {
+      wantPikabuGameStarted = true;
+      trySendPikabuGameStarted();
+    }
+
+    function getPikabuLanguageJs() {
+      return 'ru';
+    }
+
+    function getPikabuPlayerJs() {
+      try {
+        var p = (globalPkbSdk && globalPkbSdk.player) ? globalPkbSdk.player : null;
+        var u = latestAuthorizedPikabuUser;
+        if (p || u) {
+          var id = (p && p.id) ? String(p.id) : ((u && u.id) ? String(u.id) : '');
+          var name = (p && p.name) ? String(p.name) : ((u && u.name) ? String(u.name) : '');
+          var isAuth = Boolean((p && p.isAuthorized) || u);
+          return JSON.stringify({
+            id: id,
+            name: name,
+            isAuthorized: isAuth
+          });
+        }
+      } catch (e) {
+        console.warn("Pikabu player read error:", e);
+      }
+      return '';
+    }
+
+    function loadPikabuDataJs() {
+      return ensurePikabuInitialized().then(function (ready) {
+        if (ready && globalPkbSdk && globalPkbSdk.storage) {
+          try {
+            var data = globalPkbSdk.storage.get('blxckz_profile');
+            if (data != null) {
+              return typeof data === 'string' ? data : JSON.stringify(data);
+            }
+          } catch (err) {
+            console.error("Pikabu storage.get error:", err);
+          }
+        }
+        return '';
+      });
+    }
+
+    function savePikabuDataJs(jsonStr) {
+      return ensurePikabuInitialized().then(function (ready) {
+        if (ready && globalPkbSdk && globalPkbSdk.storage) {
+          try {
+            globalPkbSdk.storage.set('blxckz_profile', String(jsonStr));
+            if (typeof globalPkbSdk.storage.flush === 'function') {
+              return globalPkbSdk.storage.flush().then(function (res) {
+                if (res && res.success === false) {
+                  console.warn("Pikabu storage.flush reason:", res.reason);
+                  return false;
+                }
+                return true;
+              }).catch(function (err) {
+                console.error("Pikabu storage.flush error:", err);
+                return false;
+              });
+            }
+            return true;
+          } catch (err) {
+            console.error("Pikabu storage.set error:", err);
+            return false;
+          }
+        }
+        return false;
+      });
+    }
+
+    function isPikabuRewardedAvailableJs() {
+      return Boolean(
+        globalPkbSdk &&
+        globalPkbSdk.ads &&
+        globalPkbSdk.ads.rewarded &&
+        globalPkbSdk.ads.rewarded.isSupported
+      );
+    }
+
+    function showPikabuFullscreenJs(onOpen, onClose) {
+      if (!isPikabuEnvironment || !globalPkbSdk || !globalPkbSdk.ads || !globalPkbSdk.ads.fullscreen || !globalPkbSdk.ads.fullscreen.isSupported) {
+        finishPikabuAdResume();
+        if (onClose) onClose();
+        return;
+      }
+
+      (async function () {
+        try {
+          var canShow = await globalPkbSdk.ads.fullscreen.canShow();
+          if (!canShow) {
+            console.log("=== PIKABU fullscreen canShow() == false ===");
+            finishPikabuAdResume();
+            if (onClose) onClose();
+            return;
+          }
+
+          isAdShowing = true;
+          stopAllWebAudio();
+          notifyFlutterPauseState(true);
+          if (onOpen) onOpen();
+
+          var result = await globalPkbSdk.ads.fullscreen.show();
+          if (result && !result.rendered) {
+            console.warn("Pikabu fullscreen не показан:", result.reason);
+          }
+        } catch (err) {
+          console.error("Pikabu fullscreen error:", err);
+        } finally {
+          finishPikabuAdResume();
+          if (onClose) onClose();
+        }
+      })();
+    }
+
+    function showPikabuRewardedJs(onOpen, onRewarded, onClose, onError) {
+      if (!isPikabuEnvironment || !globalPkbSdk || !globalPkbSdk.ads || !globalPkbSdk.ads.rewarded || !globalPkbSdk.ads.rewarded.isSupported) {
+        finishPikabuAdResume();
+        if (onError) onError();
+        return;
+      }
+
+      (async function () {
+        try {
+          var canShow = await globalPkbSdk.ads.rewarded.canShow();
+          if (!canShow) {
+            console.log("=== PIKABU rewarded canShow() == false ===");
+            finishPikabuAdResume();
+            if (onError) onError();
+            return;
+          }
+
+          isAdShowing = true;
+          stopAllWebAudio();
+          notifyFlutterPauseState(true);
+          if (onOpen) onOpen();
+
+          var result = await globalPkbSdk.ads.rewarded.show();
+          finishPikabuAdResume();
+
+          if (result && result.reward === true) {
+            if (onRewarded) onRewarded();
+            if (onClose) onClose();
+          } else if (result && result.rendered === false) {
+            console.warn("Pikabu rewarded не показан:", result.reason);
+            if (onError) onError();
+          } else {
+            if (onClose) onClose();
+          }
+        } catch (err) {
+          console.error("Pikabu rewarded error:", err);
+          finishPikabuAdResume();
+          if (onError) onError();
+        }
+      })();
+    }
+
+    // === YANDEX SDK ===
+    function trySendYandexGameReady() {
+      if (!wantYandexGra || isGraSent || !globalYsdk) return;
+      if (globalYsdk.features && globalYsdk.features.LoadingAPI) {
+        globalYsdk.features.LoadingAPI.ready();
+        console.log("=== YANDEX GRA (READY) ОТПРАВЛЕН РОВНО ПО ОТРИСОВКЕ МЕНЮ! ===");
+        isGraSent = true;
+        syncYandexGameplayState();
+      }
+    }
+
+    function notifyGameReadyFromFlutter() {
+      removeSplashFromWeb();
+      wantYandexGra = true;
+      trySendYandexGameReady();
+      wantPikabuGameStarted = true;
+      trySendPikabuGameStarted();
+    }
+
+    function syncYandexGameplayState() {
+      if (!globalYsdk || !globalYsdk.features || !globalYsdk.features.GameplayAPI) return;
+      var canPlay =
+        wantYandexGameplay &&
+        isGraSent &&
+        !isYandexApiPaused &&
+        !isBgmMutedForAd &&
+        !isPlatformPaused &&
+        !document.hidden;
+      try {
+        if (canPlay && !isYandexGameplayRunning) {
+          globalYsdk.features.GameplayAPI.start();
+          isYandexGameplayRunning = true;
+          console.log("=== [YANDEX] GameplayAPI.start() ===");
+        } else if (!canPlay && isYandexGameplayRunning) {
+          globalYsdk.features.GameplayAPI.stop();
+          isYandexGameplayRunning = false;
+          console.log("=== [YANDEX] GameplayAPI.stop() ===");
+        }
+      } catch (e) {
+        console.error("Ошибка GameplayAPI:", e);
+      }
+    }
+
+    function setYandexGameplay(isPlaying) {
+      wantYandexGameplay = Boolean(isPlaying);
+      syncYandexGameplayState();
+    }
+
+    function promptYandexShortcut() {
+      if (!globalYsdk || !globalYsdk.shortcut) return;
+      try {
+        globalYsdk.shortcut.canShowPrompt().then(function (prompt) {
+          if (prompt && prompt.canShow) {
+            globalYsdk.shortcut.showPrompt().then(function (result) {
+              console.log("=== [YANDEX] Shortcut outcome:", result && result.outcome);
+            }).catch(function () { });
+          }
+        }).catch(function () { });
+      } catch (e) { }
+    }
+
+    function requestYandexReview() {
+      if (!globalYsdk || !globalYsdk.feedback) return Promise.resolve(false);
+      try {
+        return globalYsdk.feedback.canReview().then(function (res) {
+          console.log("=== [YANDEX] canReview:", res && res.value, res && res.reason);
+          if (res && res.value) {
+            return globalYsdk.feedback.requestReview().then(function (result) {
+              console.log("=== [YANDEX] requestReview feedbackSent:", result && result.feedbackSent);
+              return Boolean(result && result.feedbackSent);
+            }).catch(function () { return false; });
+          }
+          return false;
+        }).catch(function () { return false; });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+
+    function initYandexSdkIfNeeded() {
+      if (!isYandexEnvironment) return;
+      if (typeof YaGames === 'undefined') {
+        setTimeout(initYandexSdkIfNeeded, 50);
+        return;
+      }
+      if (globalYsdk) return;
+
+      YaGames.init().then(function (ysdk) {
+        globalYsdk = ysdk;
+        console.log("=== YANDEX SDK ЗАГРУЖЕН ===");
+        trySendYandexGameReady();
+
+        if (typeof ysdk.on === 'function') {
+          ysdk.on('game_api_pause', function () {
+            console.log("=== [YANDEX] game_api_pause ===");
+            wasBackgrounded = true;
+            isYandexApiPaused = true;
+            isPlatformPaused = true;
+            stopAllWebAudio();
+            notifyFlutterPauseState(true);
+            syncYandexGameplayState();
+          });
+
+          ysdk.on('game_api_resume', function () {
+            console.log("=== [YANDEX] game_api_resume ===");
+            isYandexApiPaused = false;
+            isPlatformPaused = false;
+            notifyFlutterPauseState(false);
+            if (!isPlatformMuted) {
+              resumeWebAudioAfterAd();
+            }
+            syncYandexGameplayState();
+          });
+        }
+      }).catch(console.error);
+    }
+
+    if (isYandexEnvironment) {
+      initYandexSdkIfNeeded();
+    }
+
+    function submitYandexScore(lbName, score) {
+      if (!globalYsdk) {
+        console.log('Отправка рекорда пропущена: игра запущена не на Яндексе');
+        return;
+      }
+      var numericScore = Number(score) || 0;
+      if (globalYsdk.leaderboards && typeof globalYsdk.leaderboards.setScore === 'function') {
+        globalYsdk.leaderboards.setScore(lbName, numericScore)
+          .then(function () {
+            console.log('Очки успешно отправлены в Яндекс (' + lbName + '): ' + numericScore);
+          })
+          .catch(function (err) {
+            console.log('Лидерборд (' + lbName + ') пропущен:', err);
+          });
+      } else if (typeof globalYsdk.getLeaderboards === 'function') {
+        globalYsdk.getLeaderboards()
+          .then(function (lb) {
+            return lb.setLeaderboardScore(lbName, numericScore);
+          })
+          .then(function () {
+            console.log('Очки успешно отправлены в Яндекс (' + lbName + '): ' + numericScore);
+          })
+          .catch(function (err) {
+            console.log('Лидерборд (' + lbName + ') пропущен:', err);
+          });
+      }
+    }
+
+    // === ЗВУК И МУЗЫКА ===
+    var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+
+    function createOptimizedAudioContext() {
+      try {
+        return new AudioContextClass({ latencyHint: 'playback' });
+      } catch (e) {
+        return new AudioContextClass();
+      }
+    }
+
+    var audioCtx = createOptimizedAudioContext();
+    window.audioContext = audioCtx;
+    var audioBuffers = {};
+    var audioLoadingOrQueued = {};
+    var audioLoadQueue = [];
+    var isProcessingAudioQueue = false;
+    var lastPlayTime = {};
+
+    var activeSources = [];
+    var isAudioUnlocked = false;
+    var isResumingAudioCtx = false;
+    var bgmResumeTimer = null;
+
+    var bgmSource = null;
+    var bgmStartContextTime = 0;
+    var bgmSavedOffsets = {};
+
+    var bgmGainNode = audioCtx.createGain();
+    bgmGainNode.connect(audioCtx.destination);
+
+    var currentBgmTrack = null;
+    var currentBgmVolume = 0.5;
+    var isBgmMutedForAd = false;
+
+    function scheduleSmoothBgmStart(delayMs) {
+      if (bgmResumeTimer !== null) {
+        clearTimeout(bgmResumeTimer);
+      }
+      bgmResumeTimer = setTimeout(function () {
+        bgmResumeTimer = null;
+        startWebBgmIfNeeded(true);
+      }, delayMs);
+    }
+
+    function unlockAudio() {
+      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+      isBgmMutedForAd = false;
+
+      var needsWakeUp = wasBackgrounded || !isAudioUnlocked || audioCtx.state !== 'running';
+      if (!needsWakeUp) {
+        if (!bgmSource && bgmResumeTimer === null) {
+          startWebBgmIfNeeded(false);
+        }
+        return;
+      }
+
+      if (isResumingAudioCtx) return;
+
+      var returningFromBg = wasBackgrounded;
+      wasBackgrounded = false;
+
+      if (returningFromBg) {
+        stopWebBgmSource(true);
+      }
+
+      if (audioCtx.state !== 'running') {
+        isResumingAudioCtx = true;
+        audioCtx.resume().then(function () {
+          isResumingAudioCtx = false;
+          if (isAdShowing || isYandexApiPaused || isBgmMutedForAd || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+            return;
+          }
+          isAudioUnlocked = true;
+          scheduleSmoothBgmStart(200);
+        }).catch(function () {
+          isResumingAudioCtx = false;
+        });
+      } else {
+        isAudioUnlocked = true;
+        scheduleSmoothBgmStart(returningFromBg ? 200 : 0);
+      }
+    }
+
+    window.addEventListener('touchend', unlockAudio, true);
+    window.addEventListener('pointerup', unlockAudio, true);
+    window.addEventListener('click', unlockAudio, true);
+    window.addEventListener('keydown', unlockAudio, true);
+
+    function loadWebAudio(file) {
+      if (audioBuffers[file]) return;
+      if (audioLoadingOrQueued[file]) {
+        if (file === 'click' || file === currentBgmTrack) {
+          var idx = audioLoadQueue.indexOf(file);
+          if (idx > 0) {
+            audioLoadQueue.splice(idx, 1);
+            audioLoadQueue.unshift(file);
+          }
+        }
+        return;
+      }
+      audioLoadingOrQueued[file] = true;
+      if (file === 'click' || file === currentBgmTrack) {
+        audioLoadQueue.unshift(file);
+      } else {
+        audioLoadQueue.push(file);
+      }
+      processNextAudioInQueue();
+    }
+
+    function processNextAudioInQueue() {
+      if (isProcessingAudioQueue || audioLoadQueue.length === 0) return;
+      isProcessingAudioQueue = true;
+
+      var file = audioLoadQueue.shift();
+      var paths = [
+        'assets/assets/sounds/' + file + '.m4a',
+        'assets/sounds/' + file + '.m4a'
+      ];
+
+      function finishItem() {
+        isProcessingAudioQueue = false;
+        if (audioLoadQueue.length > 0) {
+          setTimeout(processNextAudioInQueue, 25);
+        }
+      }
+
+      function tryFetch(index) {
+        if (index >= paths.length) {
+          audioLoadingOrQueued[file] = false;
+          finishItem();
+          return;
+        }
+        fetch(paths[index])
+          .then(function (response) {
+            if (!response.ok) throw new Error("Not found");
+            return response.arrayBuffer();
+          })
+          .then(function (arrayBuffer) {
+            return audioCtx.decodeAudioData(arrayBuffer);
+          })
+          .then(function (audioBuffer) {
+            audioBuffers[file] = audioBuffer;
+            if (file === currentBgmTrack && isAudioUnlocked && !wasBackgrounded && bgmResumeTimer === null) {
+              startWebBgmIfNeeded(true);
+            }
+            finishItem();
+          })
+          .catch(function () {
+            tryFetch(index + 1);
+          });
+      }
+
+      tryFetch(0);
+    }
+
+    function playWebAudio(file, pitch) {
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+
+      if (!audioBuffers[file]) {
+        loadWebAudio(file);
+        return;
+      }
+
+      var now = Date.now();
+      if (lastPlayTime[file] && (now - lastPlayTime[file] < 40)) {
+        return;
+      }
+      lastPlayTime[file] = now;
+
+      function triggerSfxBuffer() {
+        try {
+          var source = audioCtx.createBufferSource();
+          source.buffer = audioBuffers[file];
+          source.playbackRate.value = pitch;
+          source.connect(audioCtx.destination);
+
+          activeSources.push(source);
+
+          source.onended = function () {
+            var index = activeSources.indexOf(source);
+            if (index > -1) {
+              activeSources.splice(index, 1);
+            }
+          };
+
+          source.start(0);
+        } catch (e) { }
+      }
+
+      if (audioCtx.state !== 'running') {
+        if (!isResumingAudioCtx && !wasBackgrounded) {
+          isResumingAudioCtx = true;
+          audioCtx.resume().then(function () {
+            isResumingAudioCtx = false;
+            isAudioUnlocked = true;
+            triggerSfxBuffer();
+          }).catch(function () {
+            isResumingAudioCtx = false;
+          });
+        } else {
+          triggerSfxBuffer();
+        }
+        return;
+      }
+
+      triggerSfxBuffer();
+    }
+
+    function stopWebBgmSource(savePosition) {
+      if (bgmSource) {
+        var trackName = bgmSource._trackName;
+        if (savePosition && trackName && audioBuffers[trackName]) {
+          var dur = audioBuffers[trackName].duration || 0;
+          if (dur > 0) {
+            var elapsed = (audioCtx.currentTime - bgmStartContextTime) % dur;
+            bgmSavedOffsets[trackName] = Math.max(0, elapsed);
+          }
+        }
+        try {
+          bgmSource.stop();
+          bgmSource.disconnect();
+        } catch (e) { }
+        bgmSource = null;
+      }
+    }
+
+    function startWebBgmIfNeeded(smoothFadeIn) {
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || currentBgmVolume <= 0.001 || !currentBgmTrack) {
+        stopWebBgmSource(true);
+        return;
+      }
+      if (wasBackgrounded || isResumingAudioCtx) return;
+
+      var buffer = audioBuffers[currentBgmTrack];
+      if (!buffer) {
+        loadWebAudio(currentBgmTrack);
+        return;
+      }
+      if (audioCtx.state !== 'running') return;
+      if (bgmSource && bgmSource._trackName === currentBgmTrack) return;
+
+      stopWebBgmSource(true);
+
+      var offset = bgmSavedOffsets[currentBgmTrack] || 0;
+      if (buffer.duration > 0) {
+        offset = offset % buffer.duration;
+      }
+
+      var now = audioCtx.currentTime;
+      bgmGainNode.gain.cancelScheduledValues(now);
+      if (smoothFadeIn || offset > 0.05) {
+        bgmGainNode.gain.setValueAtTime(0.0001, now);
+        bgmGainNode.gain.linearRampToValueAtTime(currentBgmVolume, now + 0.28);
+      } else {
+        bgmGainNode.gain.setValueAtTime(currentBgmVolume, now);
+      }
+
+      var source = audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source._trackName = currentBgmTrack;
+      source.connect(bgmGainNode);
+
+      bgmStartContextTime = now - offset;
+      source.start(0, offset);
+      bgmSource = source;
+    }
+
+    function playWebBgm(file, volume) {
+      currentBgmVolume = volume;
+      var isTrackChanged = (currentBgmTrack !== file);
+      if (isTrackChanged) {
+        bgmSavedOffsets[file] = 0;
+      }
+
+      loadWebAudio(file);
+
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+        stopWebBgmSource(!isTrackChanged);
+        currentBgmTrack = file;
+        return;
+      }
+      if (!isTrackChanged && bgmSource) {
+        setWebBgmVolume(volume);
+        return;
+      }
+      stopWebBgmSource(false);
+      currentBgmTrack = file;
+      if (bgmResumeTimer === null && !isResumingAudioCtx && !wasBackgrounded) {
+        startWebBgmIfNeeded(true);
+      }
+    }
+
+    function setWebBgmVolume(volume) {
+      currentBgmVolume = volume;
+      if (volume <= 0.001 || isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+        stopWebBgmSource(true);
+        return;
+      }
+      try {
+        bgmGainNode.gain.setTargetAtTime(volume, audioCtx.currentTime, 0.03);
+      } catch (e) { }
+      if (!bgmSource && bgmResumeTimer === null && !isResumingAudioCtx && !wasBackgrounded) {
+        startWebBgmIfNeeded(true);
+      }
+    }
+
+    function getWebAudioBeat() {
+      return 0.0;
+    }
+
+    function stopAllWebAudio() {
+      isBgmMutedForAd = true;
+      if (bgmResumeTimer !== null) {
+        clearTimeout(bgmResumeTimer);
+        bgmResumeTimer = null;
+      }
+      syncYandexGameplayState();
+      try {
+        bgmGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+        bgmGainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+      } catch (e) { }
+      stopWebBgmSource(true);
+      for (var i = 0; i < activeSources.length; i++) {
+        try {
+          activeSources[i].stop();
+          activeSources[i].disconnect();
+        } catch (e) { }
+      }
+      activeSources = [];
+    }
+
+    function resumeWebAudioAfterAd() {
+      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+      isBgmMutedForAd = false;
+      syncYandexGameplayState();
+
+      if (wasBackgrounded) return;
+
+      if (audioCtx.state !== 'running') {
+        if (!isResumingAudioCtx) {
+          isResumingAudioCtx = true;
+          var resumeFailsafe = setTimeout(function () {
+            isResumingAudioCtx = false;
+          }, 500);
+          audioCtx.resume().then(function () {
+            clearTimeout(resumeFailsafe);
+            isResumingAudioCtx = false;
+            if (!isAdShowing && !isYandexApiPaused && !isBgmMutedForAd && !isPlatformMuted && !isPlatformPaused && !isVkViewHidden) {
+              isAudioUnlocked = true;
+              scheduleSmoothBgmStart(150);
+            }
+          }).catch(function () {
+            isResumingAudioCtx = false;
+          });
+        }
+      } else {
+        scheduleSmoothBgmStart(120);
+      }
+    }
+  </script>
+
+</body>
+
+</html>
