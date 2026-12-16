@@ -490,6 +490,25 @@
       return Boolean(isVkEnvironment && isVkBridgeReady && typeof vkBridge !== 'undefined');
     }
 
+    function addToVkFavoritesJs() {
+      if (!isVkEnvironment || !isVkBridgeReady || typeof vkBridge === 'undefined') {
+        return Promise.resolve(false);
+      }
+      try {
+        return vkBridge.send('VKWebAppAddToFavorites', {})
+          .then(function (data) {
+            console.log('=== VK AddToFavorites ===', Boolean(data && data.result));
+            return Boolean(data && data.result);
+          })
+          .catch(function (err) {
+            console.warn('VK AddToFavorites skipped:', err);
+            return false;
+          });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+
     function loadVkDataJs() {
       return ensureVkInitialized().then(function (ready) {
         if (!ready || typeof vkBridge === 'undefined') return '';
