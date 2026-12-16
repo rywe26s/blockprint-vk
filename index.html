@@ -16,7 +16,7 @@
       }
     })();
 
-    var isYandexEnvironment =
+    var isYandexKnownHost =
       currentHost.includes('yandex') ||
       currentHost.includes('playhop') ||
       currentHost.includes('yango') ||
@@ -25,7 +25,7 @@
       urlParams.get('yandex') === 'true';
 
     var isPikabuEnvironment =
-      !isYandexEnvironment && (
+      !isYandexKnownHost && (
         currentHost.includes('pikabu') ||
         currentRef.includes('pikabu') ||
         currentPath.includes('pikabu') ||
@@ -33,7 +33,7 @@
       );
 
     var isVkEnvironment =
-      !isYandexEnvironment && !isPikabuEnvironment && (
+      !isYandexKnownHost && !isPikabuEnvironment && (
         currentHost.includes('vk.com') ||
         currentHost.includes('vk.ru') ||
         currentHost.includes('ok.ru') ||
@@ -49,7 +49,7 @@
       );
 
     var isStandaloneWeb =
-      !isYandexEnvironment && !isPikabuEnvironment && !isVkEnvironment && (
+      !isYandexKnownHost && !isPikabuEnvironment && !isVkEnvironment && (
         currentHost.includes('ungrounded.net') ||
         currentHost.includes('newgrounds.com') ||
         currentHost.includes('itch.zone') ||
@@ -60,12 +60,17 @@
         urlParams.get('standalone') === 'true'
       );
 
-    if (isYandexEnvironment) {
-      document.write('<script src="/sdk.js" onerror="this.onerror=null;this.src=\'https://yandex.ru/games/sdk/v2\';"><\/script>');
-    } else if (isPikabuEnvironment && isInIframe) {
+    // По п. 1.18 Яндекса не блокируем загрузку /sdk.js проверкой домена,
+    // отсекаем только явно чужие площадки (Пикабу, ВК/ОК, itch/standalone)
+    var isYandexEnvironment =
+      !isPikabuEnvironment && !isVkEnvironment && !isStandaloneWeb;
+
+    if (isPikabuEnvironment && isInIframe) {
       document.write('<script src="https://games.pikabu.ru/sdk/sdk.js"><\/script>');
     } else if (isVkEnvironment) {
       document.write('<script src="vk_bridge.min.js" onerror="this.onerror=null;this.src=\'https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge@2/dist/browser.min.js\';"><\/script>');
+    } else if (isYandexEnvironment) {
+      document.write('<script src="/sdk.js"><\/script>');
     }
   </script>
 
@@ -76,18 +81,25 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="BLXCKZ">
+  <meta name="apple-mobile-web-app-title" content="БлокСхема">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png">
 
-  <title>BLXCKZ</title>
+  <title>БлокСхема</title>
   <script>
     if (isPikabuEnvironment || isVkEnvironment) {
       document.title = 'БлокСхема';
     } else if (isStandaloneWeb) {
       document.title = 'Blockprint';
+    } else {
+      var initialLang = (urlParams.get('lang') || navigator.language || 'ru').toLowerCase();
+      if (initialLang.startsWith('ru') || initialLang.startsWith('be') || initialLang.startsWith('kk')) {
+        document.title = 'БлокСхема';
+      } else {
+        document.title = 'Blockprint';
+      }
     }
   </script>
   <link rel="manifest" href="manifest.json">
@@ -222,12 +234,20 @@
       e.preventDefault();
     }, { passive: false });
 
+    // === YANDEX GAMES SDK ===
     var globalYsdk = null;
+    var yandexRawInitPromise = null;
+    var yandexCachedPlayer = null;
+    var yandexPlayerPromise = null;
+    var yandexScoreQueue = [];
+    var isProcessingYandexScoreQueue = false;
+    var lastYandexScoreSubmitTime = 0;
     var isGraSent = false;
     var wantYandexGra = false;
     var isYandexGameplayRunning = false;
     var wantYandexGameplay = false;
     var isYandexApiPaused = false;
+    var isYandexAccountDialogOpen = false;
 
     // === PIKABU GAMES SDK ===
     var globalPkbSdk = null;
@@ -261,6 +281,17 @@
     var isPlatformPaused = false;
     var wasBackgrounded = false;
 
+    function isWebPlatformPausedJs() {
+      return Boolean(
+        isPlatformPaused ||
+        isYandexApiPaused ||
+        isAdShowing ||
+        isVkViewHidden ||
+        isYandexAccountDialogOpen ||
+        document.hidden
+      );
+    }
+
     function notifyFlutterPauseState(shouldPause) {
       try {
         window.dispatchEvent(new Event(shouldPause ? 'app_lifecycle_pause' : 'app_lifecycle_resume'));
@@ -269,7 +300,7 @@
 
     function finishPikabuAdResume() {
       isAdShowing = false;
-      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden) {
+      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden && !isYandexAccountDialogOpen) {
         isPlatformPaused = false;
         wasBackgrounded = false;
         notifyFlutterPauseState(false);
@@ -282,7 +313,20 @@
 
     function finishVkAdResume() {
       isAdShowing = false;
-      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden) {
+      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden && !isYandexAccountDialogOpen) {
+        isPlatformPaused = false;
+        wasBackgrounded = false;
+        notifyFlutterPauseState(false);
+        if (!isPlatformMuted) {
+          resumeWebAudioAfterAd();
+        }
+        syncYandexGameplayState();
+      }
+    }
+
+    function finishYandexAdResume() {
+      isAdShowing = false;
+      if (!document.hidden && !isYandexApiPaused && !isVkViewHidden && !isYandexAccountDialogOpen) {
         isPlatformPaused = false;
         wasBackgrounded = false;
         notifyFlutterPauseState(false);
@@ -301,8 +345,9 @@
         notifyFlutterPauseState(true);
         syncYandexGameplayState();
       } else {
-        if (!isYandexApiPaused && !isAdShowing && !isVkViewHidden) {
+        if (!isYandexApiPaused && !isAdShowing && !isVkViewHidden && !isYandexAccountDialogOpen) {
           isPlatformPaused = false;
+          wasBackgrounded = false;
           notifyFlutterPauseState(false);
           if (!isPlatformMuted) {
             resumeWebAudioAfterAd();
@@ -317,21 +362,24 @@
       isPlatformPaused = true;
       stopAllWebAudio();
       notifyFlutterPauseState(true);
+      syncYandexGameplayState();
     });
 
     window.addEventListener('blur', function () {
-      if (!isYandexEnvironment && !isAdShowing) {
+      if (!isAdShowing) {
         wasBackgrounded = true;
         isPlatformPaused = true;
         stopAllWebAudio();
         notifyFlutterPauseState(true);
+        syncYandexGameplayState();
       }
     });
 
     window.addEventListener('focus', function () {
-      if (!isYandexApiPaused && !isAdShowing && !document.hidden && !isVkViewHidden) {
-        if (isPlatformPaused) {
+      if (!isYandexApiPaused && !isAdShowing && !document.hidden && !isVkViewHidden && !isYandexAccountDialogOpen) {
+        if (isPlatformPaused || wasBackgrounded) {
           isPlatformPaused = false;
+          wasBackgrounded = false;
           notifyFlutterPauseState(false);
           if (!isPlatformMuted) {
             resumeWebAudioAfterAd();
@@ -342,9 +390,10 @@
     });
 
     window.addEventListener('pointerdown', function () {
-      if (isYandexApiPaused || isVkViewHidden) return;
-      if (isPlatformPaused && !isAdShowing) {
+      if (isYandexApiPaused || isVkViewHidden || isYandexAccountDialogOpen) return;
+      if ((isPlatformPaused || wasBackgrounded) && !isAdShowing) {
         isPlatformPaused = false;
+        wasBackgrounded = false;
         notifyFlutterPauseState(false);
         if (!isPlatformMuted) {
           resumeWebAudioAfterAd();
@@ -404,6 +453,7 @@
             isVkViewHidden = false;
             if (!isAdShowing && !document.hidden) {
               isPlatformPaused = false;
+              wasBackgrounded = false;
               notifyFlutterPauseState(false);
               if (!isPlatformMuted) {
                 resumeWebAudioAfterAd();
@@ -902,8 +952,10 @@
         wantYandexGameplay &&
         isGraSent &&
         !isYandexApiPaused &&
+        !isAdShowing &&
         !isBgmMutedForAd &&
         !isPlatformPaused &&
+        !isYandexAccountDialogOpen &&
         !document.hidden;
       try {
         if (canPlay && !isYandexGameplayRunning) {
@@ -925,17 +977,39 @@
       syncYandexGameplayState();
     }
 
-    function promptYandexShortcut() {
-      if (!globalYsdk || !globalYsdk.shortcut) return;
+    function canShowYandexShortcutJs() {
+      if (!globalYsdk || !globalYsdk.shortcut || typeof globalYsdk.shortcut.canShowPrompt !== 'function') {
+        return Promise.resolve(false);
+      }
       try {
-        globalYsdk.shortcut.canShowPrompt().then(function (prompt) {
-          if (prompt && prompt.canShow) {
-            globalYsdk.shortcut.showPrompt().then(function (result) {
-              console.log("=== [YANDEX] Shortcut outcome:", result && result.outcome);
-            }).catch(function () { });
-          }
-        }).catch(function () { });
-      } catch (e) { }
+        return globalYsdk.shortcut.canShowPrompt().then(function (prompt) {
+          return Boolean(prompt && prompt.canShow);
+        }).catch(function () { return false; });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+
+    function promptYandexShortcutJs() {
+      if (!globalYsdk || !globalYsdk.shortcut || typeof globalYsdk.shortcut.showPrompt !== 'function') {
+        return Promise.resolve(false);
+      }
+      try {
+        return globalYsdk.shortcut.showPrompt().then(function (result) {
+          console.log("=== [YANDEX] Shortcut outcome:", result && result.outcome);
+          return Boolean(result && result.outcome === 'accepted');
+        }).catch(function () { return false; });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+
+    function promptYandexShortcut() {
+      canShowYandexShortcutJs().then(function (canShow) {
+        if (canShow) {
+          promptYandexShortcutJs();
+        }
+      });
     }
 
     function requestYandexReview() {
@@ -956,46 +1030,349 @@
       }
     }
 
-    function initYandexSdkIfNeeded() {
-      if (!isYandexEnvironment) return;
-      if (typeof YaGames === 'undefined') {
-        setTimeout(initYandexSdkIfNeeded, 50);
-        return;
+    function getYandexPlayerCached() {
+      if (!globalYsdk || typeof globalYsdk.getPlayer !== 'function') {
+        return Promise.resolve(null);
       }
-      if (globalYsdk) return;
-
-      YaGames.init().then(function (ysdk) {
-        globalYsdk = ysdk;
-        console.log("=== YANDEX SDK ЗАГРУЖЕН ===");
-        trySendYandexGameReady();
-
-        if (typeof ysdk.on === 'function') {
-          ysdk.on('game_api_pause', function () {
-            console.log("=== [YANDEX] game_api_pause ===");
-            wasBackgrounded = true;
-            isYandexApiPaused = true;
-            isPlatformPaused = true;
-            stopAllWebAudio();
-            notifyFlutterPauseState(true);
-            syncYandexGameplayState();
-          });
-
-          ysdk.on('game_api_resume', function () {
-            console.log("=== [YANDEX] game_api_resume ===");
-            isYandexApiPaused = false;
-            isPlatformPaused = false;
-            notifyFlutterPauseState(false);
-            if (!isPlatformMuted) {
-              resumeWebAudioAfterAd();
-            }
-            syncYandexGameplayState();
-          });
-        }
-      }).catch(console.error);
+      if (yandexCachedPlayer) {
+        return Promise.resolve(yandexCachedPlayer);
+      }
+      if (!yandexPlayerPromise) {
+        yandexPlayerPromise = globalYsdk.getPlayer({ scopes: false }).then(function (player) {
+          yandexCachedPlayer = player;
+          return player;
+        }).catch(function (err) {
+          console.warn('Yandex getPlayer error:', err);
+          yandexPlayerPromise = null;
+          return null;
+        });
+      }
+      return yandexPlayerPromise;
     }
 
-    if (isYandexEnvironment) {
-      initYandexSdkIfNeeded();
+    function ensureYandexInitialized() {
+      if (!isYandexEnvironment) return Promise.resolve(false);
+      if (globalYsdk) return Promise.resolve(true);
+      if (typeof YaGames === 'undefined') {
+        return Promise.resolve(false);
+      }
+
+      if (!yandexRawInitPromise) {
+        yandexRawInitPromise = YaGames.init().then(function (ysdk) {
+          if (!ysdk) {
+            yandexRawInitPromise = null;
+            return false;
+          }
+          globalYsdk = ysdk;
+          console.log("=== YANDEX SDK ЗАГРУЖЕН ===");
+
+          try {
+            var yLang = (ysdk.environment && ysdk.environment.i18n && ysdk.environment.i18n.lang)
+              ? String(ysdk.environment.i18n.lang).toLowerCase()
+              : '';
+            if (yLang) {
+              document.title = (yLang === 'ru' || yLang === 'be' || yLang === 'kk')
+                ? 'БлокСхема'
+                : 'Blockprint';
+            }
+          } catch (e) { }
+
+          trySendYandexGameReady();
+
+          if (typeof ysdk.on === 'function') {
+            var pauseEvent = (ysdk.EVENTS && ysdk.EVENTS.GAME_API_PAUSE) || 'game_api_pause';
+            var resumeEvent = (ysdk.EVENTS && ysdk.EVENTS.GAME_API_RESUME) || 'game_api_resume';
+            var accOpenEvent = (ysdk.EVENTS && ysdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED) || 'ACCOUNT_SELECTION_DIALOG_OPENED';
+            var accCloseEvent = (ysdk.EVENTS && ysdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) || 'ACCOUNT_SELECTION_DIALOG_CLOSED';
+
+            ysdk.on(pauseEvent, function () {
+              console.log("=== [YANDEX] game_api_pause ===");
+              wasBackgrounded = true;
+              isYandexApiPaused = true;
+              isPlatformPaused = true;
+              stopAllWebAudio();
+              notifyFlutterPauseState(true);
+              syncYandexGameplayState();
+            });
+
+            ysdk.on(resumeEvent, function () {
+              console.log("=== [YANDEX] game_api_resume ===");
+              isYandexApiPaused = false;
+              if (!isAdShowing && !document.hidden && !isYandexAccountDialogOpen) {
+                isPlatformPaused = false;
+                wasBackgrounded = false;
+                notifyFlutterPauseState(false);
+                if (!isPlatformMuted) {
+                  resumeWebAudioAfterAd();
+                }
+              }
+              syncYandexGameplayState();
+            });
+
+            ysdk.on(accOpenEvent, function () {
+              console.log("=== [YANDEX] ACCOUNT_SELECTION_DIALOG_OPENED ===");
+              isYandexAccountDialogOpen = true;
+              wasBackgrounded = true;
+              isPlatformPaused = true;
+              stopAllWebAudio();
+              notifyFlutterPauseState(true);
+              syncYandexGameplayState();
+            });
+
+            ysdk.on(accCloseEvent, function () {
+              console.log("=== [YANDEX] ACCOUNT_SELECTION_DIALOG_CLOSED ===");
+              isYandexAccountDialogOpen = false;
+              yandexCachedPlayer = null;
+              yandexPlayerPromise = null;
+
+              if (!isYandexApiPaused && !isAdShowing && !document.hidden) {
+                isPlatformPaused = false;
+                wasBackgrounded = false;
+                notifyFlutterPauseState(false);
+                if (!isPlatformMuted) {
+                  resumeWebAudioAfterAd();
+                }
+              }
+              syncYandexGameplayState();
+
+              getYandexPlayerCached().finally(function () {
+                try {
+                  window.dispatchEvent(new Event('yandex_account_changed'));
+                } catch (e) { }
+              });
+            });
+          }
+
+          // Предзагружаем player в фоне (не блокируя старт)
+          getYandexPlayerCached();
+          return true;
+        }).catch(function (err) {
+          console.error("Ошибка инициализации Yandex SDK:", err);
+          yandexRawInitPromise = null;
+          return false;
+        });
+      }
+
+      var timerId = null;
+      var timeoutPromise = new Promise(function (resolve) {
+        timerId = setTimeout(function () {
+          console.warn("Yandex SDK не ответил за 3с - продолжаем без блокировки запуска");
+          resolve(false);
+        }, 3000);
+      });
+
+      return Promise.race([
+        yandexRawInitPromise.then(function (ok) {
+          if (timerId !== null) clearTimeout(timerId);
+          return ok;
+        }),
+        timeoutPromise
+      ]);
+    }
+
+    if (isYandexEnvironment && typeof YaGames !== 'undefined') {
+      ensureYandexInitialized();
+    }
+
+    function initYandexJs() {
+      return ensureYandexInitialized();
+    }
+
+    function isYandexReadyJs() {
+      return Boolean(globalYsdk);
+    }
+
+    function isYandexRewardedAvailableJs() {
+      return Boolean(
+        globalYsdk &&
+        globalYsdk.adv &&
+        typeof globalYsdk.adv.showRewardedVideo === 'function'
+      );
+    }
+
+    function getYandexLanguageJs() {
+      try {
+        if (globalYsdk && globalYsdk.environment && globalYsdk.environment.i18n && globalYsdk.environment.i18n.lang) {
+          return String(globalYsdk.environment.i18n.lang);
+        }
+      } catch (e) { }
+      return '';
+    }
+    var getYandexLangJs = getYandexLanguageJs;
+
+    function getYandexServerTimeJs() {
+      try {
+        if (globalYsdk && typeof globalYsdk.serverTime === 'function') {
+          var ts = Number(globalYsdk.serverTime());
+          if (isFinite(ts) && ts > 0) return ts;
+        }
+      } catch (e) { }
+      return 0;
+    }
+    var getYandexServerTimeMsJs = getYandexServerTimeJs;
+
+    function getYandexPlayerJs() {
+      try {
+        if (!yandexCachedPlayer) return '';
+        var id = typeof yandexCachedPlayer.getUniqueID === 'function' ? String(yandexCachedPlayer.getUniqueID() || '') : '';
+        var name = typeof yandexCachedPlayer.getName === 'function' ? String(yandexCachedPlayer.getName() || '') : '';
+        var isAuth = typeof yandexCachedPlayer.isAuthorized === 'function' ? Boolean(yandexCachedPlayer.isAuthorized()) : false;
+        return JSON.stringify({ id: id, name: name, isAuthorized: isAuth });
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function loadYandexDataJs() {
+      return ensureYandexInitialized().then(function (ready) {
+        if (!ready) return '';
+        return getYandexPlayerCached().then(function (player) {
+          if (!player || typeof player.getData !== 'function') return '';
+          return player.getData().then(function (data) {
+            if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+              return JSON.stringify(data);
+            }
+            return '';
+          }).catch(function (err) {
+            console.warn('Yandex player.getData error:', err);
+            return '';
+          });
+        });
+      });
+    }
+
+    function saveYandexDataJs(jsonStr) {
+      return ensureYandexInitialized().then(function (ready) {
+        if (!ready) return false;
+        return getYandexPlayerCached().then(function (player) {
+          if (!player || typeof player.setData !== 'function') return false;
+          try {
+            var payload = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+            if (!payload || typeof payload !== 'object') return false;
+            return player.setData(payload, true).then(function () {
+              return true;
+            }).catch(function (err) {
+              console.warn('Yandex player.setData error:', err);
+              return false;
+            });
+          } catch (e) {
+            console.warn('Yandex saveYandexDataJs parse error:', e);
+            return false;
+          }
+        });
+      });
+    }
+
+    function showYandexFullscreenJs(onOpen, onClose) {
+      if (!globalYsdk || !globalYsdk.adv || typeof globalYsdk.adv.showFullscreenAdv !== 'function') {
+        finishYandexAdResume();
+        if (onClose) onClose();
+        return;
+      }
+
+      var finished = false;
+      function finishOnce() {
+        if (finished) return;
+        finished = true;
+        finishYandexAdResume();
+        if (onClose) onClose();
+      }
+
+      try {
+        isAdShowing = true;
+        stopAllWebAudio();
+        notifyFlutterPauseState(true);
+        syncYandexGameplayState();
+
+        globalYsdk.adv.showFullscreenAdv({
+          callbacks: {
+            onOpen: function () {
+              isAdShowing = true;
+              stopAllWebAudio();
+              notifyFlutterPauseState(true);
+              syncYandexGameplayState();
+              if (onOpen) onOpen();
+            },
+            onClose: function (wasShown) {
+              finishOnce();
+            },
+            onError: function (err) {
+              console.warn('Yandex fullscreen error:', err);
+              finishOnce();
+            },
+            onOffline: function () {
+              finishOnce();
+            }
+          }
+        });
+      } catch (err) {
+        console.warn('Yandex fullscreen exception:', err);
+        finishOnce();
+      }
+    }
+
+    function showYandexRewardedJs(onOpen, onRewarded, onClose, onError) {
+      if (!globalYsdk || !globalYsdk.adv || typeof globalYsdk.adv.showRewardedVideo !== 'function') {
+        finishYandexAdResume();
+        if (onError) onError();
+        return;
+      }
+
+      var rewardedFired = false;
+      var finished = false;
+
+      function finishClose() {
+        if (finished) return;
+        finished = true;
+        finishYandexAdResume();
+        if (onClose) onClose();
+      }
+
+      function finishError() {
+        if (finished) return;
+        finished = true;
+        finishYandexAdResume();
+        if (onError) onError();
+      }
+
+      try {
+        isAdShowing = true;
+        stopAllWebAudio();
+        notifyFlutterPauseState(true);
+        syncYandexGameplayState();
+
+        globalYsdk.adv.showRewardedVideo({
+          callbacks: {
+            onOpen: function () {
+              isAdShowing = true;
+              stopAllWebAudio();
+              notifyFlutterPauseState(true);
+              syncYandexGameplayState();
+              if (onOpen) onOpen();
+            },
+            onRewarded: function () {
+              if (!rewardedFired) {
+                rewardedFired = true;
+                if (onRewarded) onRewarded();
+              }
+            },
+            onClose: function () {
+              finishClose();
+            },
+            onError: function (err) {
+              console.warn('Yandex rewarded error:', err);
+              if (rewardedFired) {
+                finishClose();
+              } else {
+                finishError();
+              }
+            }
+          }
+        });
+      } catch (err) {
+        console.warn('Yandex rewarded exception:', err);
+        finishError();
+      }
     }
 
     function submitYandexScore(lbName, score) {
@@ -1003,27 +1380,72 @@
         console.log('Отправка рекорда пропущена: игра запущена не на Яндексе');
         return;
       }
-      var numericScore = Number(score) || 0;
-      if (globalYsdk.leaderboards && typeof globalYsdk.leaderboards.setScore === 'function') {
-        globalYsdk.leaderboards.setScore(lbName, numericScore)
-          .then(function () {
-            console.log('Очки успешно отправлены в Яндекс (' + lbName + '): ' + numericScore);
-          })
-          .catch(function (err) {
-            console.log('Лидерборд (' + lbName + ') пропущен:', err);
-          });
-      } else if (typeof globalYsdk.getLeaderboards === 'function') {
-        globalYsdk.getLeaderboards()
-          .then(function (lb) {
-            return lb.setLeaderboardScore(lbName, numericScore);
-          })
-          .then(function () {
-            console.log('Очки успешно отправлены в Яндекс (' + lbName + '): ' + numericScore);
-          })
-          .catch(function (err) {
-            console.log('Лидерборд (' + lbName + ') пропущен:', err);
-          });
+      var numericScore = Math.floor(Number(score) || 0);
+      if (numericScore <= 0) return;
+
+      var existingIdx = -1;
+      for (var i = 0; i < yandexScoreQueue.length; i++) {
+        if (yandexScoreQueue[i].lbName === lbName) {
+          existingIdx = i;
+          break;
+        }
       }
+      if (existingIdx > -1) {
+        if (numericScore > yandexScoreQueue[existingIdx].score) {
+          yandexScoreQueue[existingIdx].score = numericScore;
+        }
+      } else {
+        yandexScoreQueue.push({ lbName: lbName, score: numericScore });
+      }
+      processYandexScoreQueue();
+    }
+
+    function processYandexScoreQueue() {
+      if (isProcessingYandexScoreQueue || yandexScoreQueue.length === 0 || !globalYsdk) return;
+      isProcessingYandexScoreQueue = true;
+
+      var now = Date.now();
+      var waitMs = Math.max(0, 1200 - (now - lastYandexScoreSubmitTime));
+
+      setTimeout(function () {
+        var item = yandexScoreQueue.shift();
+        if (!item || !globalYsdk) {
+          isProcessingYandexScoreQueue = false;
+          return;
+        }
+
+        function finishStep() {
+          lastYandexScoreSubmitTime = Date.now();
+          isProcessingYandexScoreQueue = false;
+          if (yandexScoreQueue.length > 0) {
+            processYandexScoreQueue();
+          }
+        }
+
+        var availabilityPromise = (typeof globalYsdk.isAvailableMethod === 'function')
+          ? globalYsdk.isAvailableMethod('leaderboards.setScore').catch(function () { return false; })
+          : Promise.resolve(true);
+
+        availabilityPromise.then(function (isAvailable) {
+          if (!isAvailable) {
+            console.log('Лидерборд (' + item.lbName + ') недоступен (игрок не авторизован или метод ограничен)');
+            return;
+          }
+          if (globalYsdk.leaderboards && typeof globalYsdk.leaderboards.setScore === 'function') {
+            return globalYsdk.leaderboards.setScore(item.lbName, item.score).then(function () {
+              console.log('Очки успешно отправлены в Яндекс (' + item.lbName + '): ' + item.score);
+            });
+          } else if (typeof globalYsdk.getLeaderboards === 'function') {
+            return globalYsdk.getLeaderboards().then(function (lb) {
+              return lb.setLeaderboardScore(item.lbName, item.score);
+            }).then(function () {
+              console.log('Очки успешно отправлены в Яндекс (' + item.lbName + '): ' + item.score);
+            });
+          }
+        }).catch(function (err) {
+          console.log('Лидерборд (' + item.lbName + ') пропущен:', err);
+        }).finally(finishStep);
+      }, waitMs);
     }
 
     // === ЗВУК И МУЗЫКА ===
@@ -1072,7 +1494,7 @@
     }
 
     function unlockAudio() {
-      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) return;
       isBgmMutedForAd = false;
 
       var needsWakeUp = wasBackgrounded || !isAudioUnlocked || audioCtx.state !== 'running';
@@ -1096,7 +1518,7 @@
         isResumingAudioCtx = true;
         audioCtx.resume().then(function () {
           isResumingAudioCtx = false;
-          if (isAdShowing || isYandexApiPaused || isBgmMutedForAd || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+          if (isAdShowing || isYandexApiPaused || isBgmMutedForAd || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) {
             return;
           }
           isAudioUnlocked = true;
@@ -1183,7 +1605,7 @@
     }
 
     function playWebAudio(file, pitch) {
-      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) return;
 
       if (!audioBuffers[file]) {
         loadWebAudio(file);
@@ -1254,7 +1676,7 @@
     }
 
     function startWebBgmIfNeeded(smoothFadeIn) {
-      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || currentBgmVolume <= 0.001 || !currentBgmTrack) {
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen || currentBgmVolume <= 0.001 || !currentBgmTrack) {
         stopWebBgmSource(true);
         return;
       }
@@ -1304,7 +1726,7 @@
 
       loadWebAudio(file);
 
-      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+      if (isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) {
         stopWebBgmSource(!isTrackChanged);
         currentBgmTrack = file;
         return;
@@ -1322,7 +1744,7 @@
 
     function setWebBgmVolume(volume) {
       currentBgmVolume = volume;
-      if (volume <= 0.001 || isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden) {
+      if (volume <= 0.001 || isYandexApiPaused || isBgmMutedForAd || isAdShowing || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) {
         stopWebBgmSource(true);
         return;
       }
@@ -1360,7 +1782,7 @@
     }
 
     function resumeWebAudioAfterAd() {
-      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden) return;
+      if (isAdShowing || isYandexApiPaused || isPlatformMuted || isPlatformPaused || isVkViewHidden || isYandexAccountDialogOpen) return;
       isBgmMutedForAd = false;
       syncYandexGameplayState();
 
@@ -1375,7 +1797,7 @@
           audioCtx.resume().then(function () {
             clearTimeout(resumeFailsafe);
             isResumingAudioCtx = false;
-            if (!isAdShowing && !isYandexApiPaused && !isBgmMutedForAd && !isPlatformMuted && !isPlatformPaused && !isVkViewHidden) {
+            if (!isAdShowing && !isYandexApiPaused && !isBgmMutedForAd && !isPlatformMuted && !isPlatformPaused && !isVkViewHidden && !isYandexAccountDialogOpen) {
               isAudioUnlocked = true;
               scheduleSmoothBgmStart(150);
             }
